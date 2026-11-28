@@ -2018,6 +2018,7 @@ type packagePullOptions struct {
 	shasum          string
 	outputDirectory string
 	ociConcurrency  int
+	retries         int
 	packageVerifyFlags
 	sourceRegistryTLS registryTLSFiles
 }
@@ -2037,6 +2038,7 @@ func newPackagePullCommand(v *viper.Viper, architecture *architectureOptions) *c
 	cmd.Flags().IntVar(&o.ociConcurrency, "oci-concurrency", v.GetInt(VPkgOCIConcurrency), lang.CmdPackageFlagConcurrency)
 	cmd.Flags().StringVar(&o.shasum, "shasum", "", lang.CmdPackagePullFlagShasum)
 	cmd.Flags().StringVarP(&o.outputDirectory, "output-directory", "o", v.GetString(VPkgPullOutputDir), lang.CmdPackagePullFlagOutputDirectory)
+	cmd.Flags().IntVar(&o.retries, "retries", v.GetInt(VPkgPullRetries), lang.CmdPackagePullFlagRetries)
 	addVerifyFlags(cmd, v, &o.packageVerifyFlags)
 
 	addSourceRegistryTLSFlags(cmd, v, &o.sourceRegistryTLS)
@@ -2071,6 +2073,7 @@ func (o *packagePullOptions) run(cmd *cobra.Command, args []string) error {
 		VerifyBlobOptions:    o.buildVerifyBlobOptions(cmd, v),
 		Architecture:         o.selectedArchitecture(),
 		OCIConcurrency:       o.ociConcurrency,
+		Retries:              o.retries,
 		RemoteOptions:        defaultRemoteOptions(),
 		RegistryTLS:          registryTLS,
 		CachePath:            cachePath,

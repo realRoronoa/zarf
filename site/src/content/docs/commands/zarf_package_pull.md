@@ -40,6 +40,7 @@ $ zarf package pull oci://ghcr.io/zarf-dev/packages/dos-games:1.3.0 -a skeleton
   -k, --key string                              Path to public key file for validating signed packages
       --oci-concurrency int                     Number of concurrent layer operations when pulling or pushing images or packages to/from OCI registries. (default 6)
   -o, --output-directory string                 Specify the output directory for the pulled Zarf package
+      --retries int                             Maximum attempts for downloading the package. Layers that finished downloading are reused from the cache on the next attempt (default 3)
       --shasum string                           Shasum of the package to pull. Required if pulling a https package. A shasum can be retrieved using 'zarf dev sha256sum <url>'
       --source-tls-ca string                    Path to a PEM-encoded CA bundle for the source Zarf package registry
       --source-tls-cert string                  Path to a PEM-encoded client certificate chain for the source Zarf package registry

@@ -45,6 +45,9 @@ type PullOptions struct {
 	VerifyBlobOptions *signing.VerifyBlobOptions
 	// OCIConcurrency is the number of layers pulled in parallel
 	OCIConcurrency int
+	// Retries is the maximum number of attempts for downloading the package.
+	// Zero uses a single attempt.
+	Retries int
 	// CachePath is used to cache layers from OCI package pulls
 	CachePath string
 	types.RemoteOptions
@@ -89,6 +92,7 @@ func Pull(ctx context.Context, source, destination string, opts PullOptions) (_ 
 		VerificationStrategy: opts.VerificationStrategy,
 		Output:               destination,
 		OCIConcurrency:       opts.OCIConcurrency,
+		Retries:              opts.Retries,
 		RemoteOptions:        opts.RemoteOptions,
 		RegistryTLS:          opts.RegistryTLS,
 		CachePath:            opts.CachePath,
@@ -116,6 +120,7 @@ type pullOCIOptions struct {
 	LayerSelection    *zoci.LayerSelection
 	Filter            filters.ComponentFilterStrategy
 	OCIConcurrency    int
+	Retries           int
 	VerifyBlobOptions *signing.VerifyBlobOptions
 	Connected         bool
 	zoci.RemoteClientOptions
@@ -175,12 +180,28 @@ func pullOCI(ctx context.Context, opts pullOCIOptions) (*layout.PackageLayout, e
 	if len(root.Layers) != len(layersToPull) {
 		isPartial = true
 	}
-	dirPath, err := utils.MakeTempDir(config.CommonOptions.TempDirectory)
+	// Each attempt pulls into a fresh directory so a failed attempt never leaves partial files behind.
+	// Layers that finished before a failure are served from the layer cache on the next attempt.
+	var dirPath string
+	err = zoci.Retry(ctx, opts.Retries, func() error {
+		if dirPath != "" {
+			if err := os.RemoveAll(dirPath); err != nil {
+				return err
+			}
+		}
+		var err error
+		dirPath, err = utils.MakeTempDir(config.CommonOptions.TempDirectory)
+		if err != nil {
+			dirPath = ""
+			return err
+		}
+		_, err = remote.PullPackage(ctx, dirPath, opts.OCIConcurrency, layersToPull...)
+		return err
+	})
 	if err != nil {
-		return nil, err
-	}
-	_, err = remote.PullPackage(ctx, dirPath, opts.OCIConcurrency, layersToPull...)
-	if err != nil {
+		if dirPath != "" {
+			err = errors.Join(err, os.RemoveAll(dirPath))
+		}
 		return nil, err
 	}
 
@@ -201,13 +222,16 @@ func pullOCI(ctx context.Context, opts pullOCIOptions) (*layout.PackageLayout, e
 	return pkgLayout, nil
 }
 
-func pullHTTP(ctx context.Context, src, tarDir, shasum string, insecureTLSSkipVerify bool) (_ string, err error) {
+func pullHTTP(ctx context.Context, src, tarDir, shasum string, insecureTLSSkipVerify bool, retries int) (_ string, err error) {
 	if shasum == "" {
 		return "", errors.New("shasum cannot be empty")
 	}
 	tarPath := filepath.Join(tarDir, "data")
 
-	err = pullHTTPFile(ctx, src, tarPath, insecureTLSSkipVerify)
+	// Only the download is retried, a shasum mismatch below is not a network error and fails right away.
+	err = zoci.Retry(ctx, retries, func() error {
+		return pullHTTPFile(ctx, src, tarPath, insecureTLSSkipVerify)
+	})
 	if err != nil {
 		return "", err
 	}

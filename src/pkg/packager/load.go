@@ -40,6 +40,9 @@ type LoadOptions struct {
 	Output            string
 	// number of layers to pull in parallel
 	OCIConcurrency int
+	// Retries is the maximum number of attempts for downloading the package from OCI or HTTP sources.
+	// Zero uses a single attempt.
+	Retries int
 	// LayerSelection specifies which optional package resources to pull from OCI.
 	// A nil value selects every resource while an empty value selects only the metadata resources.
 	LayerSelection *zoci.LayerSelection
@@ -97,6 +100,7 @@ func LoadPackage(ctx context.Context, source string, opts LoadOptions) (_ *layou
 			Filter:               opts.Filter,
 			LayerSelection:       opts.LayerSelection,
 			OCIConcurrency:       opts.OCIConcurrency,
+			Retries:              opts.Retries,
 			Connected:            opts.Connected,
 			RemoteClientOptions: zoci.RemoteClientOptions{
 				CachePath:     opts.CachePath,
@@ -116,7 +120,7 @@ func LoadPackage(ctx context.Context, source string, opts LoadOptions) (_ *layou
 		}
 		return pkgLayout, nil
 	case "http", "https":
-		tmpPath, err = pullHTTP(ctx, source, tmpDir, opts.Shasum, opts.InsecureSkipTLSVerify)
+		tmpPath, err = pullHTTP(ctx, source, tmpDir, opts.Shasum, opts.InsecureSkipTLSVerify, opts.Retries)
 		if err != nil {
 			return nil, err
 		}

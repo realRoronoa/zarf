@@ -156,6 +156,7 @@ const (
 	// Package pull config keys
 
 	VPkgPullOutputDir = "package.pull.output_directory"
+	VPkgPullRetries   = "package.pull.retries"
 
 	// Package remove config keys
 
@@ -302,6 +303,9 @@ func setDefaults(v *viper.Viper) {
 
 	// Package publish opts that are non-zero values
 	v.SetDefault(VPkgPublishRetries, 1)
+
+	// Package pull opts that are non-zero values
+	v.SetDefault(VPkgPullRetries, config.ZarfDefaultRetries)
 
 	// Package sign keyless defaults
 	v.SetDefault(VPkgSignFulcioURL, "https://fulcio.sigstore.dev")
